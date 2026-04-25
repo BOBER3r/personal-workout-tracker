@@ -4,6 +4,7 @@ import { recommendWorkout, type Goal, type RecommendResponse } from '../api/ai';
 import { createWorkout } from '../api/workouts';
 import { getExercise } from '../api/exercises';
 import { addExercise } from '../api/workouts';
+import { createPlan } from '../api/plans';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,7 @@ export default function AICoach() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecommendResponse | null>(null);
   const [starting, setStarting] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
 
   function toggleChip(arr: string[], v: string): string[] {
     return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
@@ -73,6 +75,41 @@ export default function AICoach() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start workout');
       setStarting(false);
+    }
+  }
+
+  // "Save as plan":
+  //  1. Convert the current recommendation to a single-day plan
+  //  2. POST /api/plans → new plan
+  //  3. navigate(`/plans/${plan.id}`)
+  async function onSavePlan() {
+    if (!result) return;
+    setSavingPlan(true);
+    setError(null);
+    try {
+      const { plan } = await createPlan({
+        title: result.workout.title,
+        goal,
+        durationWeeks: 4, // sensible default; no multi-week editor UI in this sprint
+        days: [
+          {
+            dayIndex: 0,
+            title: result.workout.title,
+            exercises: result.workout.blocks.map((b) => ({
+              exerciseSlug: b.exerciseSlug,
+              sets: b.sets,
+              reps: b.reps,
+              restSeconds: b.restSeconds,
+              notes: b.notes,
+            })),
+          },
+        ],
+      });
+      navigate(`/plans/${plan.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save plan');
+    } finally {
+      setSavingPlan(false);
     }
   }
 
@@ -261,15 +298,26 @@ export default function AICoach() {
             ))}
           </ul>
 
-          <button
-            type="button"
-            onClick={() => void onStart()}
-            disabled={starting}
-            className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 px-4 py-3 font-semibold text-white transition-colors"
-            data-testid="coach-start"
-          >
-            {starting ? 'Starting…' : 'Start this workout'}
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => void onStart()}
+              disabled={starting}
+              className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 px-4 py-3 font-semibold text-white transition-colors"
+              data-testid="coach-start"
+            >
+              {starting ? 'Starting…' : 'Start this workout'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void onSavePlan()}
+              disabled={savingPlan}
+              className="w-full rounded-2xl bg-violet-600 hover:bg-violet-500 active:bg-violet-700 disabled:opacity-40 px-4 py-3 font-semibold text-white transition-colors"
+              data-testid="coach-save-plan"
+            >
+              {savingPlan ? 'Saving…' : 'Save as plan'}
+            </button>
+          </div>
         </section>
       )}
     </main>

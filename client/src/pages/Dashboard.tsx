@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { getVolumeSeries, getWeeklySummary, type VolumePoint, type WeeklyEntry } from '../api/stats';
+import { listPlans, type Plan } from '../api/plans';
 import { VolumeOverTime } from '../components/charts/VolumeOverTime';
 import { WeeklyWorkouts } from '../components/charts/WeeklyWorkouts';
 import { MuscleGroupBars } from '../components/charts/MuscleGroupBars';
+import { TodayWorkoutCard } from '../components/TodayWorkoutCard';
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [series, setSeries] = useState<VolumePoint[]>([]);
   const [weeks, setWeeks] = useState<WeeklyEntry[]>([]);
+  const [activePlan, setActivePlan] = useState<Plan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,10 +20,17 @@ export default function Dashboard() {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    Promise.all([getVolumeSeries(ctrl.signal), getWeeklySummary(ctrl.signal)])
-      .then(([v, w]) => {
+    Promise.all([
+      getVolumeSeries(ctrl.signal),
+      getWeeklySummary(ctrl.signal),
+      listPlans(ctrl.signal),
+    ])
+      .then(([v, w, p]) => {
         setSeries(v.series);
         setWeeks(w.weeks);
+        // Pick the first active plan (list is ordered isActive desc)
+        const found = p.plans.find((plan) => plan.isActive) ?? null;
+        setActivePlan(found);
       })
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -48,6 +58,9 @@ export default function Dashboard() {
       >
         Start workout
       </Link>
+
+      {/* Today's workout card — only shown when user has an active plan */}
+      {!loading && activePlan && <TodayWorkoutCard plan={activePlan} />}
 
       {loading && (
         <p className="text-slate-400 text-sm" data-testid="dashboard-loading">Loading…</p>
