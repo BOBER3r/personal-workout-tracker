@@ -9,6 +9,7 @@ import { exercisesRouter } from './routes/exercises';
 import { workoutsRouter } from './routes/workouts';
 import { statsRouter } from './routes/stats';
 import { aiRouter } from './routes/ai';
+import { plansRouter } from './routes/plans';
 import { authRateLimiter } from './middleware/rateLimit';
 
 export const app: Express = express();
@@ -34,6 +35,7 @@ app.use('/api/exercises', exercisesRouter);
 app.use('/api/workouts', workoutsRouter);
 app.use('/api/stats', statsRouter);  // requireAuth is already applied inside the router
 app.use('/api/ai', aiRouter);        // requireAuth is already applied inside the router
+app.use('/api/plans', plansRouter);  // requireAuth is already applied inside the router
 
 // 4. JSON 404 for unknown /api/* — prevents SPA fallback from swallowing them
 app.use('/api', (_req: Request, res: Response) => {
