@@ -1,17 +1,24 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Dashboard from './pages/Dashboard';
+import { ProtectedRoute } from './components/ProtectedRoute';
+
 export default function App() {
   return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <section
-        className="w-full max-w-sm rounded-2xl bg-slate-900 shadow-xl p-6 text-center"
-        data-testid="landing-card"
-      >
-        <h1 className="text-3xl font-bold tracking-tight" data-testid="app-title">
-          Workout Tracker
-        </h1>
-        <p className="mt-2 text-sm text-slate-400" data-testid="app-subtitle">
-          Mobile-first training log. Sign-in coming soon.
-        </p>
-      </section>
-    </main>
+    <Routes>
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
   );
 }
