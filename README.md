@@ -76,13 +76,27 @@ curl http://localhost:4000/             # → HTML (React app)
 | `JWT_SECRET` | Generate with: `openssl rand -base64 32` |
 | `PORT` | Set by Railway automatically |
 | `NODE_ENV` | Set to `production` |
-| `OPENROUTER_API_KEY` | Optional — for AI recommendations (Sprint 8+) |
+| `OPENROUTER_API_KEY` | Optional — AI workout recommendations (Sprint 8+). Unset means rules-based fallback. |
+| `OPENROUTER_MODEL` | Optional — Override the default model (`openai/gpt-4o-mini`). |
+| `OPENROUTER_REFERER` | Optional — HTTP-Referer header sent to OpenRouter (default: `http://localhost:4000`). |
 
 3. Push to your Railway-connected branch (e.g., `main`). Railway nixpacks will:
    - **Build:** `npm install && npm run build`
    - **Start:** `npx --workspace server prisma migrate deploy && npm start`
 
 The app runs as a single service on a single port.
+
+---
+
+## AI Recommender (Sprint 8)
+
+The `/coach` page generates personalised workout suggestions. The server uses a two-tier approach:
+
+1. **OpenRouter (primary):** When `OPENROUTER_API_KEY` is set, the server calls the [OpenRouter](https://openrouter.ai/) API with a structured prompt that includes your goal, equipment, focus muscles, target duration, and a compact summary of your last 5 workouts (exercise names and dates only — no PII is sent). The default model is `openai/gpt-4o-mini`; override it with `OPENROUTER_MODEL`. The response is validated against a strict Zod schema and every exercise slug is cross-checked against the database.
+
+2. **Rules-based fallback (always available):** When `OPENROUTER_API_KEY` is unset (or empty), the call times out, or the LLM response is invalid/contains unknown slugs, the server falls back to a deterministic algorithm. It filters exercises from the seeded library by the requested focus muscles and equipment, assigns sets/reps based on the goal, and returns a stable result (same input always produces the same output).
+
+A hard 25-second endpoint cap ensures the endpoint never hangs regardless of OpenRouter latency.
 
 ---
 
