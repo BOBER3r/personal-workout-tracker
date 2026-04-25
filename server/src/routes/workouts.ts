@@ -49,20 +49,44 @@ workoutsRouter.post('/', requireAuth, async (req: Request, res: Response) => {
   return res.status(201).json({ workout: toApiWorkout(workout) });
 });
 
-// GET /api/workouts — list current user's workouts
+// GET /api/workouts — list current user's workouts with summary stats
 workoutsRouter.get('/', requireAuth, async (req: Request, res: Response) => {
-  const workouts = await prisma.workout.findMany({
+  const rows = await prisma.workout.findMany({
     where: { userId: req.user!.id },
     orderBy: { date: 'desc' },
-    select: {
-      id: true,
-      userId: true,
-      date: true,
-      title: true,
-      createdAt: true,
-      updatedAt: true,
+    include: {
+      exercises: {
+        select: {
+          id: true,
+          sets: { select: { reps: true, weight: true } },
+        },
+      },
     },
   });
+
+  const workouts = rows.map((w) => {
+    let totalSets = 0;
+    let totalVolume = 0;
+    for (const we of w.exercises) {
+      for (const s of we.sets) {
+        totalSets += 1;
+        // s.weight is Prisma.Decimal in prod, plain number in test mocks; Number() handles both
+        totalVolume += s.reps * Number(s.weight);
+      }
+    }
+    return {
+      id: w.id,
+      userId: w.userId,
+      date: w.date,
+      title: w.title,
+      createdAt: w.createdAt,
+      updatedAt: w.updatedAt,
+      exerciseCount: w.exercises.length,
+      totalSets,
+      totalVolume,
+    };
+  });
+
   return res.json({ workouts });
 });
 

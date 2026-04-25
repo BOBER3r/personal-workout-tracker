@@ -317,6 +317,77 @@ describe('PATCH /api/workouts/:id/exercises/:weId/sets/:setId', () => {
   });
 });
 
+// ─── GET /api/workouts (list with summary stats) ─────────────────────────────
+
+describe('GET /api/workouts (list with summary)', () => {
+  it('returns rows with summary stats sorted by date desc', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER_1);
+    prismaMock.workout.findMany.mockResolvedValueOnce([
+      {
+        id: 'w2',
+        userId: 'u1',
+        date: new Date('2026-04-26T10:00:00Z'),
+        title: 'Push',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        exercises: [
+          { id: 'we10', sets: [{ reps: 5, weight: 100 }, { reps: 5, weight: 100 }] },
+          { id: 'we11', sets: [{ reps: 8, weight: 60 }] },
+        ],
+      },
+      {
+        id: 'w1',
+        userId: 'u1',
+        date: new Date('2026-04-25T10:00:00Z'),
+        title: 'Legs',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        exercises: [],
+      },
+    ]);
+
+    const res = await request(app)
+      .get('/api/workouts')
+      .set('Cookie', [signTestCookie('u1')]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.workouts).toHaveLength(2);
+    // Most recent first
+    expect(res.body.workouts[0].id).toBe('w2');
+    expect(res.body.workouts[0].exerciseCount).toBe(2);
+    expect(res.body.workouts[0].totalSets).toBe(3);
+    expect(res.body.workouts[0].totalVolume).toBe(5 * 100 + 5 * 100 + 8 * 60); // 1480
+    expect(res.body.workouts[1].id).toBe('w1');
+    expect(res.body.workouts[1].exerciseCount).toBe(0);
+    expect(res.body.workouts[1].totalSets).toBe(0);
+    expect(res.body.workouts[1].totalVolume).toBe(0);
+    // Verify orderBy passed to prisma
+    expect(prismaMock.workout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1' },
+        orderBy: { date: 'desc' },
+      }),
+    );
+  });
+
+  it('returns an empty array for users with no workouts', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER_1);
+    prismaMock.workout.findMany.mockResolvedValueOnce([]);
+
+    const res = await request(app)
+      .get('/api/workouts')
+      .set('Cookie', [signTestCookie('u1')]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.workouts).toEqual([]);
+  });
+
+  it('returns 401 without a cookie', async () => {
+    const res = await request(app).get('/api/workouts');
+    expect(res.status).toBe(401);
+  });
+});
+
 // ─── Test 8: DELETE workout → cascade via mock ────────────────────────────────
 
 describe('DELETE /api/workouts/:id', () => {
