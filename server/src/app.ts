@@ -6,6 +6,7 @@ import cors from 'cors';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { exercisesRouter } from './routes/exercises';
+import { workoutsRouter } from './routes/workouts';
 import { authRateLimiter } from './middleware/rateLimit';
 
 export const app: Express = express();
@@ -28,6 +29,7 @@ if (process.env.NODE_ENV !== 'production') {
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRateLimiter, authRouter);
 app.use('/api/exercises', exercisesRouter);
+app.use('/api/workouts', workoutsRouter);
 
 // 4. JSON 404 for unknown /api/* — prevents SPA fallback from swallowing them
 app.use('/api', (_req: Request, res: Response) => {
