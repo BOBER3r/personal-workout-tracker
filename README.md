@@ -1,119 +1,110 @@
 # Workout Tracker
 
-A mobile-first full-stack web application for logging workouts, browsing exercises, and tracking progress.
+> Mobile-first personal workout tracker — log workouts, browse 870+ exercises,
+> track progress with charts, and get AI-generated routines.
 
-**Stack:** React 18 + Vite + Tailwind CSS (client) | Node 20 + Express + Prisma + PostgreSQL (server)
+<!-- Screenshot placeholders (add when available):
+![Mobile view](./docs/screenshot-mobile.png)
+![Desktop view](./docs/screenshot-desktop.png)
+-->
 
----
+## Tech Stack
+
+| Layer    | Stack                                        |
+|----------|----------------------------------------------|
+| Client   | React 18 · Vite · Tailwind CSS · Recharts    |
+| Server   | Node 20 · Express · Prisma · PostgreSQL      |
+| Auth     | JWT in HTTP-only cookies                     |
+| AI       | OpenRouter (optional) + rules-based fallback |
+| Deploy   | Railway (single service, single port)        |
 
 ## Prerequisites
 
-- **Node.js** >= 20.0.0
-- **npm** >= 10.0.0 (ships with Node 20)
-- **PostgreSQL** >= 14
+- Node.js >= 20
+- npm >= 10 (ships with Node 20)
+- PostgreSQL >= 14 (local or Railway plugin)
 
----
+## Environment Variables
+
+| Variable              | Required | Default                 | Purpose                                                      |
+|-----------------------|----------|-------------------------|--------------------------------------------------------------|
+| `DATABASE_URL`        | yes      | —                       | Postgres connection string.                                  |
+| `JWT_SECRET`          | yes      | —                       | Cookie signing key (`openssl rand -base64 32`).              |
+| `PORT`                | no       | `4000`                  | HTTP listen port.                                            |
+| `NODE_ENV`            | no       | `development`           | Set to `production` to serve the built React app.            |
+| `OPENROUTER_API_KEY`  | no       | unset                   | Enables AI Coach. Falls back to rules-based when unset.      |
+| `OPENROUTER_MODEL`    | no       | `openai/gpt-4o-mini`    | Override the OpenRouter model.                               |
+| `OPENROUTER_REFERER`  | no       | `http://localhost:4000` | HTTP-Referer header sent to OpenRouter.                      |
 
 ## Local Development
 
-1. Clone the repo and install dependencies:
+1. Clone and install:
    ```bash
-   git clone <repo-url>
-   cd workout-tracker
+   git clone <repo-url> && cd workout-tracker
    cp .env.example .env
-   # Edit .env — set DATABASE_URL, JWT_SECRET, etc.
+   # Edit .env — set DATABASE_URL and JWT_SECRET
    npm install
    ```
 
-2. Run database migrations:
+2. Run migrations and start:
    ```bash
-   npx prisma migrate dev --prefix server
-   # Or: npm run prisma:migrate
+   npm run prisma:migrate
+   npm run dev
    ```
+   Opens the Vite dev server at `http://localhost:5173` (proxies `/api` to Express on port 4000).
 
-3. (Optional) Seed the database:
+3. (Optional) Seed the exercise library:
    ```bash
    npm run seed
    ```
 
-4. Start the development servers:
-   ```bash
-   npm run dev
-   ```
-   This starts:
-   - Express server on `http://localhost:4000`
-   - Vite dev server on `http://localhost:5173` (proxies `/api` to Express)
+## Test
 
-   Open `http://localhost:5173` in your browser.
+```bash
+npm test
+```
 
----
+Runs Vitest in both workspaces (server + client).
 
 ## Build & Run (Production)
 
 ```bash
 npm run build
 npm start
+# curl http://localhost:4000/api/health → { ok: true, db: 'up', version: '...' }
 ```
-
-The server listens on `PORT` (default: `4000`) and serves both the API and the built React app.
-
-Verify:
-```bash
-curl http://localhost:4000/api/health   # → {"ok":true,"version":"0.1.0"}
-curl http://localhost:4000/             # → HTML (React app)
-```
-
----
 
 ## Deploy to Railway
 
-1. Create a new Railway project and provision a **PostgreSQL** plugin.
-2. Set the following environment variables in the Railway dashboard:
-
-| Variable | Description |
-|---|---|
-| `DATABASE_URL` | Automatically set by Railway Postgres plugin |
-| `JWT_SECRET` | Generate with: `openssl rand -base64 32` |
-| `PORT` | Set by Railway automatically |
-| `NODE_ENV` | Set to `production` |
-| `OPENROUTER_API_KEY` | Optional — AI workout recommendations (Sprint 8+). Unset means rules-based fallback. |
-| `OPENROUTER_MODEL` | Optional — Override the default model (`openai/gpt-4o-mini`). |
-| `OPENROUTER_REFERER` | Optional — HTTP-Referer header sent to OpenRouter (default: `http://localhost:4000`). |
-
-3. Push to your Railway-connected branch (e.g., `main`). Railway nixpacks will:
+1. Create a new Railway project — **New Project** → **Empty Project**.
+2. Add the **PostgreSQL** plugin (Railway auto-sets `DATABASE_URL`).
+3. **Connect this repo** to the project (Deploy from GitHub).
+4. In **Variables**, add `JWT_SECRET` (required) and optionally `OPENROUTER_API_KEY`.
+5. Push to main. Railway runs:
    - **Build:** `npm install && npm run build`
    - **Start:** `npx --workspace server prisma migrate deploy && npm start`
+   - **Healthcheck:** `/api/health` — Railway waits for a 200 with `db: 'up'` before swapping traffic.
 
-The app runs as a single service on a single port.
+## AI Recommender
 
----
+The `/coach` page uses a two-tier strategy:
 
-## AI Recommender (Sprint 8)
+- **Primary:** OpenRouter call (when `OPENROUTER_API_KEY` is set), validated against a strict Zod schema with cross-checked exercise slugs and a 25-second hard cap.
+- **Fallback:** Deterministic rules engine — same input always produces the same output. Activates when the key is unset, the call times out, or the response is invalid.
 
-The `/coach` page generates personalised workout suggestions. The server uses a two-tier approach:
-
-1. **OpenRouter (primary):** When `OPENROUTER_API_KEY` is set, the server calls the [OpenRouter](https://openrouter.ai/) API with a structured prompt that includes your goal, equipment, focus muscles, target duration, and a compact summary of your last 5 workouts (exercise names and dates only — no PII is sent). The default model is `openai/gpt-4o-mini`; override it with `OPENROUTER_MODEL`. The response is validated against a strict Zod schema and every exercise slug is cross-checked against the database.
-
-2. **Rules-based fallback (always available):** When `OPENROUTER_API_KEY` is unset (or empty), the call times out, or the LLM response is invalid/contains unknown slugs, the server falls back to a deterministic algorithm. It filters exercises from the seeded library by the requested focus muscles and equipment, assigns sets/reps based on the goal, and returns a stable result (same input always produces the same output).
-
-A hard 25-second endpoint cap ensures the endpoint never hangs regardless of OpenRouter latency.
-
----
+No PII is sent to OpenRouter (only goal, equipment, focus muscles, duration, and a compact summary of the last 5 workouts).
 
 ## Scripts
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Start both Express (port 4000) and Vite (port 5173) concurrently |
-| `npm run build` | Build client (Vite) and server (tsc) |
-| `npm start` | Start compiled production server |
-| `npm test` | Run all tests (Vitest) |
-| `npm run typecheck` | TypeScript check (no emit) for both workspaces |
-| `npm run seed` | Run database seed script |
-| `npm run prisma:migrate` | Run `prisma migrate dev` on the server workspace |
-| `npm run prisma:generate` | Run `prisma generate` on the server workspace |
-
----
+| Command                  | Description                                          |
+|--------------------------|------------------------------------------------------|
+| `npm run dev`            | Run server (4000) + client (5173) concurrently       |
+| `npm run build`          | Build client (Vite) + server (tsc)                   |
+| `npm start`              | Run compiled production server                       |
+| `npm test`               | Run Vitest in both workspaces                        |
+| `npm run typecheck`      | tsc --noEmit (both workspaces)                       |
+| `npm run seed`           | Seed exercise library                                |
+| `npm run prisma:migrate` | `prisma migrate dev` (server workspace)              |
 
 ## Project Structure
 
@@ -123,17 +114,19 @@ workout-tracker/
 │   ├── src/
 │   │   ├── App.tsx
 │   │   ├── main.tsx
-│   │   └── index.css
+│   │   ├── components/
+│   │   │   ├── AppShell.tsx     # Mobile bottom-nav + desktop topbar
+│   │   │   ├── Toaster.tsx      # Toast notification system
+│   │   │   └── ...
+│   │   └── pages/
 │   ├── index.html
-│   ├── vite.config.ts
 │   └── package.json
 ├── server/              # Express + Prisma backend
 │   ├── src/
+│   │   ├── app.ts       # Express app (middleware, routes)
 │   │   ├── index.ts     # Entry point (listen)
-│   │   ├── app.ts       # Express app (routes, middleware)
-│   │   ├── version.ts   # App version constant
 │   │   └── routes/
-│   │       └── health.ts
+│   │       └── health.ts  # DB-aware health check
 │   ├── prisma/
 │   │   ├── schema.prisma
 │   │   └── seed.ts
@@ -142,3 +135,12 @@ workout-tracker/
 ├── railway.json
 └── package.json         # Root workspace orchestrator
 ```
+
+## Credits
+
+- Exercise dataset: [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense / public domain).
+- Built with React, Express, Prisma, Tailwind CSS, Recharts.
+
+## License
+
+MIT
