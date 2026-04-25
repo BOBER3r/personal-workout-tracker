@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import express, { type Express, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { exercisesRouter } from './routes/exercises';
@@ -13,6 +15,29 @@ import { plansRouter } from './routes/plans';
 import { authRateLimiter } from './middleware/rateLimit';
 
 export const app: Express = express();
+
+// 0. Security + compression — MUST come before everything else
+app.use(compression());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        // Recharts injects inline style attributes on SVG elements at runtime,
+        // so 'unsafe-inline' is required to keep charts working.
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
+        // Exercise images are served from raw.githubusercontent.com (free-exercise-db).
+        imgSrc: ["'self'", 'data:', 'https://raw.githubusercontent.com'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+  }),
+);
 
 // 1. Core middleware
 app.use(express.json({ limit: '1mb' }));
