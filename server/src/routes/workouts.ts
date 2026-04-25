@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/requireAuth';
 import { loadWorkout } from '../middleware/loadWorkout';
 import { toApiSet, toApiWorkout } from '../lib/serializeWorkout';
+import { computeSetPRFlags, type SetWithContext } from '../services/prs';
 import {
   createWorkoutSchema,
   updateWorkoutSchema,
@@ -90,7 +91,7 @@ workoutsRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   return res.json({ workouts });
 });
 
-// GET /api/workouts/:id — full workout with exercises and sets
+// GET /api/workouts/:id — full workout with exercises and sets (includes isPRWeight/isPRReps flags)
 workoutsRouter.get('/:id', requireAuth, loadWorkout, async (req: Request, res: Response) => {
   const workout = await prisma.workout.findUnique({
     where: { id: req.workout!.id },
@@ -106,7 +107,45 @@ workoutsRouter.get('/:id', requireAuth, loadWorkout, async (req: Request, res: R
   });
 
   if (!workout) return res.status(404).json({ error: 'Workout not found' });
-  return res.json({ workout: toApiWorkout(workout) });
+
+  // Compute isPRWeight / isPRReps flags for each set.
+  // Strategy: fetch the user's full set history for the exercise IDs present in this workout,
+  // walk them in canonical order, compute PR flags in JS (O(N)). One extra query, no heavy SQL.
+  const exerciseIds = new Set(workout.exercises.map((we) => we.exerciseId));
+
+  const allUserSets = await prisma.set.findMany({
+    where: {
+      workoutExercise: {
+        exerciseId: { in: [...exerciseIds] },
+        workout: { userId: req.user!.id },
+      },
+    },
+    select: {
+      id: true,
+      order: true,
+      reps: true,
+      weight: true,
+      workoutExercise: {
+        select: {
+          exerciseId: true,
+          order: true,
+          workout: { select: { id: true, date: true } },
+        },
+      },
+    },
+    orderBy: [
+      { workoutExercise: { workout: { date: 'asc' } } },
+      { workoutExercise: { order: 'asc' } },
+      { order: 'asc' },
+    ],
+  });
+
+  const flagged = computeSetPRFlags(allUserSets as unknown as SetWithContext[]);
+  const flagMap = new Map(
+    flagged.map((s) => [s.id, { isPRWeight: s.isPRWeight, isPRReps: s.isPRReps }]),
+  );
+
+  return res.json({ workout: toApiWorkout(workout, flagMap) });
 });
 
 // PATCH /api/workouts/:id — update title/notes/date

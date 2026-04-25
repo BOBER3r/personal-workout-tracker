@@ -36,6 +36,7 @@ const prismaMock = vi.hoisted(() => ({
   },
   set: {
     findUnique: vi.fn(),
+    findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -119,6 +120,7 @@ beforeEach(() => {
   prismaMock.workoutExercise.count.mockReset();
   prismaMock.exercise.findUnique.mockReset();
   prismaMock.set.findUnique.mockReset();
+  prismaMock.set.findMany.mockReset();
   prismaMock.set.create.mockReset();
   prismaMock.set.update.mockReset();
   prismaMock.set.delete.mockReset();
@@ -191,6 +193,8 @@ describe('GET /api/workouts/:id', () => {
     prismaMock.workout.findUnique
       .mockResolvedValueOnce(WORKOUT_1) // loadWorkout
       .mockResolvedValueOnce(WORKOUT_WITH_EXERCISES); // handler findUnique with include
+    // The handler issues a second query for all user sets to compute PR flags
+    prismaMock.set.findMany.mockResolvedValueOnce([]);
 
     const res = await request(app)
       .get('/api/workouts/w1')
@@ -199,6 +203,33 @@ describe('GET /api/workouts/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body.workout.id).toBe('w1');
     expect(res.body.workout.exercises).toHaveLength(1);
+  });
+
+  it('flags isPRWeight / isPRReps on the first set ever logged', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER_1);
+    prismaMock.workout.findUnique
+      .mockResolvedValueOnce(WORKOUT_1)               // loadWorkout
+      .mockResolvedValueOnce(WORKOUT_WITH_EXERCISES); // handler with include
+    prismaMock.set.findMany.mockResolvedValueOnce([
+      // ONE set in user history → first-ever → both flags true
+      {
+        id: 's1',
+        order: 1,
+        reps: 5,
+        weight: 100,
+        workoutExercise: {
+          exerciseId: 'e1',
+          order: 1,
+          workout: { id: 'w1', date: new Date('2026-04-25T10:00:00Z') },
+        },
+      },
+    ]);
+    const res = await request(app)
+      .get('/api/workouts/w1')
+      .set('Cookie', [signTestCookie('u1')]);
+    expect(res.status).toBe(200);
+    expect(res.body.workout.exercises[0].sets[0].isPRWeight).toBe(true);
+    expect(res.body.workout.exercises[0].sets[0].isPRReps).toBe(true);
   });
 });
 
