@@ -21,3 +21,6 @@ server/dist/
 
 # Prisma local dev databases
 server/prisma/migrations/dev.db*
+
+# TypeScript build info
+*.tsbuildinfo
