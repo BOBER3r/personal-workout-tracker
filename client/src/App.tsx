@@ -8,6 +8,8 @@ import NewWorkout from './pages/NewWorkout';
 import History from './pages/History';
 import WorkoutDetail from './pages/WorkoutDetail';
 import AICoach from './pages/AICoach';
+import Plans from './pages/Plans';
+import PlanDetail from './pages/PlanDetail';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { TopNav } from './components/TopNav';
 
@@ -66,6 +68,22 @@ export default function App() {
           element={
             <ProtectedRoute>
               <AICoach />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/plans"
+          element={
+            <ProtectedRoute>
+              <Plans />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/plans/:id"
+          element={
+            <ProtectedRoute>
+              <PlanDetail />
             </ProtectedRoute>
           }
         />

@@ -54,6 +54,13 @@ export function TopNav() {
             Library
           </NavLink>
           <NavLink
+            to="/plans"
+            className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
+            data-testid="nav-plans"
+          >
+            Plans
+          </NavLink>
+          <NavLink
             to="/coach"
             className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
             data-testid="nav-coach"
