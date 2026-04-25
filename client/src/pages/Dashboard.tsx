@@ -1,29 +1,46 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
+import { getVolumeSeries, getWeeklySummary, type VolumePoint, type WeeklyEntry } from '../api/stats';
+import { VolumeOverTime } from '../components/charts/VolumeOverTime';
+import { WeeklyWorkouts } from '../components/charts/WeeklyWorkouts';
+import { MuscleGroupBars } from '../components/charts/MuscleGroupBars';
 
 export default function Dashboard() {
-  const { user, logout } = useAuth();
-  const nav = useNavigate();
+  const { user } = useAuth();
+  const [series, setSeries] = useState<VolumePoint[]>([]);
+  const [weeks, setWeeks] = useState<WeeklyEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  async function onLogout() {
-    await logout();
-    nav('/login', { replace: true });
-  }
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setLoading(true);
+    setError(null);
+    Promise.all([getVolumeSeries(ctrl.signal), getWeeklySummary(ctrl.signal)])
+      .then(([v, w]) => {
+        setSeries(v.series);
+        setWeeks(w.weeks);
+      })
+      .catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+        setError(e instanceof Error ? e.message : 'Failed to load stats');
+      })
+      .finally(() => setLoading(false));
+    return () => ctrl.abort();
+  }, []);
+
+  const isEmpty = !loading && series.length === 0 && weeks.length === 0;
+  const currentWeek = weeks[weeks.length - 1];
 
   return (
-    <main className="min-h-screen p-4">
-      <header className="flex items-center justify-between mb-6">
+    <main className="min-h-screen p-4 space-y-4" data-testid="dashboard-page">
+      <header>
         <h1 className="text-xl font-bold" data-testid="dashboard-greeting">
           Welcome, {user?.email}
         </h1>
-        <button
-          onClick={onLogout}
-          className="rounded-lg bg-slate-700 px-3 py-2 text-sm"
-          data-testid="logout-button"
-        >
-          Logout
-        </button>
       </header>
+
       <Link
         to="/workouts/new"
         data-testid="start-workout-cta"
@@ -31,6 +48,35 @@ export default function Dashboard() {
       >
         Start workout
       </Link>
+
+      {loading && (
+        <p className="text-slate-400 text-sm" data-testid="dashboard-loading">Loading…</p>
+      )}
+      {error && (
+        <p className="text-red-400 text-sm" data-testid="dashboard-error">{error}</p>
+      )}
+
+      {!loading && !error && isEmpty && (
+        <div className="rounded-2xl bg-slate-900 p-6 text-center" data-testid="dashboard-empty">
+          <p className="text-slate-300 mb-2">No workouts yet — log one to start tracking your progress.</p>
+          <Link
+            to="/workouts/new"
+            className="inline-block mt-2 rounded-2xl bg-blue-600 hover:bg-blue-500 px-5 py-3 font-semibold"
+          >
+            Start your first workout
+          </Link>
+        </div>
+      )}
+
+      {!loading && !error && !isEmpty && (
+        <section className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+          <div className="lg:col-span-2">
+            <VolumeOverTime data={series} />
+          </div>
+          <WeeklyWorkouts data={weeks} />
+          <MuscleGroupBars week={currentWeek} />
+        </section>
+      )}
     </main>
   );
 }
