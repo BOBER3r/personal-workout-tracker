@@ -6,6 +6,8 @@ import request from 'supertest';
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
   workout: { findMany: vi.fn() },
+  exercise: { findUnique: vi.fn() },
+  set: { findMany: vi.fn() },
 }));
 
 // Path relative to this file: server/src/services/ → ../lib/prisma
@@ -61,6 +63,8 @@ function makeWorkout(
 beforeEach(() => {
   prismaMock.user.findUnique.mockReset();
   prismaMock.workout.findMany.mockReset();
+  prismaMock.exercise.findUnique.mockReset();
+  prismaMock.set.findMany.mockReset();
 });
 
 // ─── Pure unit tests ──────────────────────────────────────────────────────────
@@ -177,5 +181,78 @@ describe('GET /api/stats/weekly', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.weeks)).toBe(true);
     expect(res.body.weeks.length).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('GET /api/stats/exercises/:slug', () => {
+  const EXERCISE_ROW = {
+    id: 'e1',
+    slug: 'bench-press',
+    name: 'Bench Press',
+    primaryMuscle: 'chest',
+    secondaryMuscles: [],
+    equipment: 'barbell',
+    mechanic: null,
+    instructions: null,
+    mediaUrl: null,
+    createdAt: new Date(),
+  };
+
+  it('returns 401 without cookie', async () => {
+    const res = await request(app).get('/api/stats/exercises/bench-press');
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 404 for unknown slug', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER);
+    prismaMock.exercise.findUnique.mockResolvedValueOnce(null);
+    const res = await request(app)
+      .get('/api/stats/exercises/no-such-exercise')
+      .set('Cookie', [signTestCookie('u1')]);
+    expect(res.status).toBe(404);
+    expect(res.body).toHaveProperty('error');
+  });
+
+  it('returns 200 with empty points when user has no sets for the exercise', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER);
+    prismaMock.exercise.findUnique.mockResolvedValueOnce(EXERCISE_ROW);
+    prismaMock.set.findMany.mockResolvedValueOnce([]);
+    const res = await request(app)
+      .get('/api/stats/exercises/bench-press')
+      .set('Cookie', [signTestCookie('u1')]);
+    expect(res.status).toBe(200);
+    expect(res.body.points).toEqual([]);
+  });
+
+  it('returns 200 with chronologically sorted points for valid slug + history', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER);
+    prismaMock.exercise.findUnique.mockResolvedValueOnce(EXERCISE_ROW);
+    prismaMock.set.findMany.mockResolvedValueOnce([
+      {
+        id: 's1', order: 1, reps: 5, weight: 80,
+        workoutExercise: {
+          exerciseId: 'e1', order: 1,
+          workout: { id: 'w1', date: new Date('2026-04-20T10:00:00Z') },
+        },
+      },
+      {
+        id: 's2', order: 1, reps: 8, weight: 85,
+        workoutExercise: {
+          exerciseId: 'e1', order: 1,
+          workout: { id: 'w2', date: new Date('2026-04-22T10:00:00Z') },
+        },
+      },
+    ]);
+    const res = await request(app)
+      .get('/api/stats/exercises/bench-press')
+      .set('Cookie', [signTestCookie('u1')]);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.points)).toBe(true);
+    expect(res.body.points).toHaveLength(2);
+    // Ascending date order
+    expect(res.body.points[0].date).toBe('2026-04-20');
+    expect(res.body.points[1].date).toBe('2026-04-22');
+    expect(res.body.points[0].maxWeight).toBe(80);
+    expect(res.body.points[1].maxWeight).toBe(85);
   });
 });
