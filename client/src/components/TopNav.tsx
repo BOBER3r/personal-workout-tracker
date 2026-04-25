@@ -53,6 +53,13 @@ export function TopNav() {
           >
             Library
           </NavLink>
+          <NavLink
+            to="/coach"
+            className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
+            data-testid="nav-coach"
+          >
+            Coach
+          </NavLink>
         </nav>
         <button
           onClick={() => void onLogout()}

@@ -7,6 +7,7 @@ import ExerciseDetail from './pages/ExerciseDetail';
 import NewWorkout from './pages/NewWorkout';
 import History from './pages/History';
 import WorkoutDetail from './pages/WorkoutDetail';
+import AICoach from './pages/AICoach';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { TopNav } from './components/TopNav';
 
@@ -57,6 +58,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <WorkoutDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coach"
+          element={
+            <ProtectedRoute>
+              <AICoach />
             </ProtectedRoute>
           }
         />
