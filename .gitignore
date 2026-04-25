@@ -1,0 +1,23 @@
+# Bober agent state
+.bober/
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+client/dist/
+server/dist/
+
+# Environment files
+.env
+.env.local
+
+# Logs
+*.log
+
+# OS artifacts
+.DS_Store
+
+# Prisma local dev databases
+server/prisma/migrations/dev.db*
