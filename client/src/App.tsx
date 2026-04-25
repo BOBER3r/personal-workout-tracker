@@ -10,13 +10,13 @@ import WorkoutDetail from './pages/WorkoutDetail';
 import AICoach from './pages/AICoach';
 import Plans from './pages/Plans';
 import PlanDetail from './pages/PlanDetail';
+import NotFound from './pages/NotFound';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { TopNav } from './components/TopNav';
+import { AppShell } from './components/AppShell';
 
 export default function App() {
   return (
-    <>
-      <TopNav />
+    <AppShell>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/login" element={<Login />} />
@@ -87,8 +87,8 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
-    </>
+    </AppShell>
   );
 }
