@@ -4,6 +4,8 @@ import express, { type Express, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import { healthRouter } from './routes/health';
+import { authRouter } from './routes/auth';
+import { authRateLimiter } from './middleware/rateLimit';
 
 export const app: Express = express();
 
@@ -13,11 +15,17 @@ app.use(cookieParser());
 
 // 2. CORS — only needed in dev (Vite proxy still benefits when client hits server directly)
 if (process.env.NODE_ENV !== 'production') {
-  app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+  app.use(
+    cors({
+      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      credentials: true,
+    }),
+  );
 }
 
 // 3. API routes — MOUNT BEFORE STATIC + SPA FALLBACK
 app.use('/api/health', healthRouter);
+app.use('/api/auth', authRateLimiter, authRouter);
 
 // 4. JSON 404 for unknown /api/* — prevents SPA fallback from swallowing them
 app.use('/api', (_req: Request, res: Response) => {
