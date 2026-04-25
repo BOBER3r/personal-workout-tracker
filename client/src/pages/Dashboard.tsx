@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 
 export default function Dashboard() {
@@ -24,7 +24,13 @@ export default function Dashboard() {
           Logout
         </button>
       </header>
-      <p className="text-slate-400">Workouts coming next sprint.</p>
+      <Link
+        to="/workouts/new"
+        data-testid="start-workout-cta"
+        className="block w-full rounded-2xl bg-blue-600 hover:bg-blue-500 px-4 py-4 text-center text-base font-semibold"
+      >
+        Start workout
+      </Link>
     </main>
   );
 }
