@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { getWorkout, deleteWorkout, type Workout } from '../api/workouts';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatFriendlyDate } from '../lib/formatDate';
+import { PRBadge } from '../components/PRBadge';
 
 export default function WorkoutDetail() {
   const { id } = useParams<{ id: string }>();
@@ -80,7 +81,13 @@ export default function WorkoutDetail() {
                   <tr key={s.id} data-testid={`detail-set-${s.id}`}>
                     <td className="px-4 py-1.5 text-slate-500 text-xs">{i + 1}</td>
                     <td className="py-1.5 pr-3">{s.reps}</td>
-                    <td className="py-1.5 pr-3">{s.weight}</td>
+                    <td className="py-1.5 pr-3">
+                      <span className="inline-flex items-center gap-1.5">
+                        {s.weight}
+                        {s.isPRWeight && <PRBadge kind="weight" />}
+                        {s.isPRReps && <PRBadge kind="reps" />}
+                      </span>
+                    </td>
                     <td className="py-1.5 pr-4">{s.rpe ?? '—'}</td>
                   </tr>
                 ))}

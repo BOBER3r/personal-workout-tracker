@@ -3,6 +3,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Library from './pages/Library';
+import ExerciseDetail from './pages/ExerciseDetail';
 import NewWorkout from './pages/NewWorkout';
 import History from './pages/History';
 import WorkoutDetail from './pages/WorkoutDetail';
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/library" element={<Library />} />
+        <Route path="/library/:slug" element={<ExerciseDetail />} />
         <Route
           path="/dashboard"
           element={
