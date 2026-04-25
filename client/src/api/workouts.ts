@@ -9,6 +9,8 @@ export type WorkoutSet = {
   reps: number;
   weight: number;
   rpe: number | null;
+  isPRWeight?: boolean;
+  isPRReps?: boolean;
 };
 
 export type WorkoutExercise = {

@@ -23,3 +23,12 @@ export async function getVolumeSeries(signal?: AbortSignal): Promise<{ series: V
 export async function getWeeklySummary(signal?: AbortSignal): Promise<{ weeks: WeeklyEntry[] }> {
   return apiRequest('/api/stats/weekly', { signal });
 }
+
+export type ExercisePoint = { date: string; maxWeight: number; maxReps: number; e1RM: number };
+
+export async function getExercisePRs(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<{ points: ExercisePoint[] }> {
+  return apiRequest(`/api/stats/exercises/${encodeURIComponent(slug)}`, { signal });
+}
