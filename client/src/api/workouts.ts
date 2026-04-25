@@ -31,7 +31,11 @@ export type Workout = {
   exercises: WorkoutExercise[];
 };
 
-export type WorkoutSummary = Omit<Workout, 'exercises'>;
+export type WorkoutSummary = Omit<Workout, 'exercises' | 'notes'> & {
+  exerciseCount: number;
+  totalSets: number;
+  totalVolume: number;
+};
 
 // ─── Request Types ────────────────────────────────────────────────────────────
 
