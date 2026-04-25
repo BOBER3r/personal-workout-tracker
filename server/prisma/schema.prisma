@@ -25,3 +25,19 @@ model User {
 
   @@index([email])
 }
+
+model Exercise {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  name             String
+  primaryMuscle    String
+  secondaryMuscles String[] @default([])
+  equipment        String
+  mechanic         String?
+  instructions     String?  @db.Text
+  mediaUrl         String?
+  createdAt        DateTime @default(now())
+
+  @@index([primaryMuscle])
+  @@index([equipment])
+}
