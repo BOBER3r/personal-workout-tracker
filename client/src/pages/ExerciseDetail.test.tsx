@@ -83,7 +83,7 @@ describe('<ExerciseDetail />', () => {
 
     await waitFor(() => expect(screen.getByText('Bench Press')).toBeInTheDocument());
     expect(screen.getByTestId('exercise-detail-page')).toBeInTheDocument();
-    // Muscle and equipment info shown
-    expect(screen.getByText(/chest/i)).toBeInTheDocument();
+    // Muscle and equipment info shown (placeholder + chip both contain "chest")
+    expect(screen.getAllByText(/chest/i).length).toBeGreaterThanOrEqual(1);
   });
 });

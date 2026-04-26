@@ -4,6 +4,9 @@ import { getWorkout, updateSet, completeWorkout, type Workout, type WorkoutExerc
 import { useToast } from '../components/Toaster';
 import { useWakeLock } from '../lib/useWakeLock';
 import { RestTimer } from '../components/RestTimer';
+import { ExerciseMedia } from '../components/exercise/ExerciseMedia';
+import { ExerciseHeader } from '../components/exercise/ExerciseHeader';
+import { ExerciseInstructions } from '../components/exercise/ExerciseInstructions';
 
 /**
  * Session page — /session/:id
@@ -167,11 +170,6 @@ export default function Session() {
   const currentExercise = workout.exercises[safeIndex];
   const ex = currentExercise.exercise;
 
-  // ─── Instructions split ────────────────────────────────────────────────────
-
-  const raw = ex.instructions ?? '';
-  const segs = raw.split(/(?<=[.])\s+|\n+/).filter((s) => s.trim().length > 2);
-
   // ─── Smart prefill: find the source set for the next empty row ────────────
   // Walk the current exercise's sets in order:
   //   1. Find the most-recently-completed set (last set with completed === true).
@@ -209,47 +207,8 @@ export default function Session() {
       </header>
 
       <div className="px-4 pt-4 space-y-4">
-        {/* 16:9 Media area */}
-        {ex.mediaUrl ? (
-          <MediaImage mediaUrl={ex.mediaUrl} fallback={ex.primaryMuscle} />
-        ) : (
-          <div
-            className="aspect-video w-full rounded-2xl bg-slate-800 flex items-center justify-center text-slate-500 capitalize"
-            data-testid="session-media-placeholder"
-          >
-            {ex.primaryMuscle}
-          </div>
-        )}
-
-        {/* Exercise name */}
-        <h1 className="text-2xl font-bold leading-tight" data-testid="session-exercise-name">
-          {ex.name}
-        </h1>
-
-        {/* Muscle / equipment chips */}
-        <div className="flex flex-wrap gap-2">
-          <span
-            className="rounded-full bg-blue-600 px-3 py-1 text-xs font-medium capitalize"
-            data-testid="session-primary-muscle-chip"
-          >
-            {ex.primaryMuscle}
-          </span>
-          {ex.secondaryMuscles.map((m) => (
-            <span
-              key={m}
-              className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 capitalize"
-              data-testid={`session-secondary-muscle-${m}`}
-            >
-              {m}
-            </span>
-          ))}
-          <span
-            className="rounded-full bg-slate-800 px-3 py-1 text-xs text-slate-300 capitalize"
-            data-testid="session-equipment-chip"
-          >
-            {ex.equipment}
-          </span>
-        </div>
+        <ExerciseMedia exercise={ex} />
+        <ExerciseHeader exercise={ex} />
 
         {/* Target line — only when targets exist */}
         {(currentExercise.targetSets != null || currentExercise.targetReps != null) && (
@@ -258,20 +217,7 @@ export default function Session() {
           </p>
         )}
 
-        {/* Instructions */}
-        {raw.length > 0 && (
-          segs.length >= 2 ? (
-            <ol className="list-decimal list-inside space-y-1 text-sm text-slate-300" data-testid="session-instructions-list">
-              {segs.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-sm text-slate-300" data-testid="session-instructions-text">
-              {raw}
-            </p>
-          )
-        )}
+        <ExerciseInstructions text={ex.instructions} />
 
         {/* Set rows */}
         <section className="space-y-2">
@@ -349,38 +295,6 @@ export default function Session() {
         />
       )}
     </main>
-  );
-}
-
-// ─── MediaImage sub-component ──────────────────────────────────────────────────
-
-type MediaImageProps = {
-  mediaUrl: string;
-  fallback: string;
-};
-
-function MediaImage({ mediaUrl, fallback }: MediaImageProps) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <div
-        className="aspect-video w-full rounded-2xl bg-slate-800 flex items-center justify-center text-slate-500 capitalize"
-        data-testid="session-media-placeholder"
-      >
-        {fallback}
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={mediaUrl}
-      alt={fallback}
-      className="aspect-video w-full object-cover rounded-2xl bg-slate-800"
-      onError={() => setFailed(true)}
-      data-testid="session-media"
-    />
   );
 }
 

@@ -175,8 +175,8 @@ describe('<Session />', () => {
   it('renders the first exercise after load', async () => {
     stubFetchSequence();
     renderRoute();
-    await waitFor(() => expect(screen.getByTestId('session-exercise-name')).toBeInTheDocument());
-    expect(screen.getByTestId('session-exercise-name')).toHaveTextContent('Bench Press');
+    await waitFor(() => expect(screen.getByTestId('exercise-header-name')).toBeInTheDocument());
+    expect(screen.getByTestId('exercise-header-name')).toHaveTextContent('Bench Press');
     expect(screen.getByTestId('session-progress-chip')).toHaveTextContent('Exercise 1 of 3');
     expect(screen.getAllByTestId(/^session-set-row-/)).toHaveLength(3);
   });
@@ -184,7 +184,7 @@ describe('<Session />', () => {
   it('Next advances exercise and Prev goes back', async () => {
     stubFetchSequence();
     renderRoute();
-    await waitFor(() => screen.getByTestId('session-exercise-name'));
+    await waitFor(() => screen.getByTestId('exercise-header-name'));
     fireEvent.click(screen.getByTestId('session-next'));
     expect(screen.getByTestId('session-progress-chip')).toHaveTextContent('Exercise 2 of 3');
     fireEvent.click(screen.getByTestId('session-prev'));
@@ -194,7 +194,7 @@ describe('<Session />', () => {
   it('Prev button is absent on the first exercise', async () => {
     stubFetchSequence();
     renderRoute();
-    await waitFor(() => screen.getByTestId('session-exercise-name'));
+    await waitFor(() => screen.getByTestId('exercise-header-name'));
     expect(screen.queryByTestId('session-prev')).not.toBeInTheDocument();
   });
 
@@ -219,7 +219,7 @@ describe('<Session />', () => {
   it('hides target line when targets are null', async () => {
     stubFetchSequence(MOCK_WORKOUT_NO_TARGETS);
     renderRoute();
-    await waitFor(() => screen.getByTestId('session-exercise-name'));
+    await waitFor(() => screen.getByTestId('exercise-header-name'));
     expect(screen.queryByTestId('session-target-line')).not.toBeInTheDocument();
   });
 

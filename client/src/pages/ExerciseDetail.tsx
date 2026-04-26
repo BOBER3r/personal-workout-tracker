@@ -4,6 +4,9 @@ import { useAuth } from '../auth/useAuth';
 import { getExercise, type Exercise } from '../api/exercises';
 import { getExercisePRs, type ExercisePoint } from '../api/stats';
 import { ExercisePR } from '../components/charts/ExercisePR';
+import { ExerciseMedia } from '../components/exercise/ExerciseMedia';
+import { ExerciseHeader } from '../components/exercise/ExerciseHeader';
+import { ExerciseInstructions } from '../components/exercise/ExerciseInstructions';
 
 export default function ExerciseDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -54,18 +57,9 @@ export default function ExerciseDetail() {
       <Link to="/library" className="text-slate-400 text-sm">
         ← Library
       </Link>
-      <header>
-        <h1 className="text-2xl font-bold">{exercise.name}</h1>
-        <p className="text-sm text-slate-400 capitalize">
-          {exercise.primaryMuscle} · {exercise.equipment}
-        </p>
-      </header>
-      {exercise.mediaUrl && (
-        <img src={exercise.mediaUrl} alt={exercise.name} className="rounded-2xl w-full" />
-      )}
-      {exercise.instructions && (
-        <p className="text-sm text-slate-300 whitespace-pre-wrap">{exercise.instructions}</p>
-      )}
+      <ExerciseMedia exercise={exercise} />
+      <ExerciseHeader exercise={exercise} />
+      <ExerciseInstructions text={exercise.instructions} />
 
       {user &&
         (points && points.length > 0 ? (
