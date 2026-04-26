@@ -12,6 +12,7 @@ import type { Set as PrismaSet, WorkoutExercise, Exercise, Workout } from '@pris
 type ApiSet = Omit<PrismaSet, 'weight' | 'rpe'> & {
   weight: number;
   rpe: number | null;
+  completed: boolean;
   isPRWeight?: boolean;
   isPRReps?: boolean;
 };

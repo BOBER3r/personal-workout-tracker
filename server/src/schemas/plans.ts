@@ -26,3 +26,8 @@ export const createPlanSchema = z.object({
 export type PlanExerciseInput = z.infer<typeof planExerciseSchema>;
 export type PlanDayInput = z.infer<typeof planDaySchema>;
 export type CreatePlanBody = z.infer<typeof createPlanSchema>;
+
+export const startSessionSchema = z.object({
+  dayIndex: z.number().int().min(0).max(6),
+});
+export type StartSessionBody = z.infer<typeof startSessionSchema>;

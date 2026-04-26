@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/requireAuth';
 import { loadPlan } from '../middleware/loadPlan';
-import { createPlanSchema } from '../schemas/plans';
+import { createPlanSchema, startSessionSchema, type PlanExerciseInput } from '../schemas/plans';
+import { toApiWorkout } from '../lib/serializeWorkout';
 
 export const plansRouter = Router();
 
@@ -94,6 +95,73 @@ plansRouter.patch('/:id/activate', loadPlan, async (req: Request, res: Response)
   ]);
 
   return res.json({ plan: activated });
+});
+
+// POST /api/plans/:id/start — snapshot a plan day into a new workout with pre-created sets
+plansRouter.post('/:id/start', loadPlan, async (req: Request, res: Response) => {
+  const parsed = startSessionSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed.error);
+  const { dayIndex } = parsed.data;
+
+  // Fetch plan with its days (req.plan is the bare WorkoutPlan; days live separately)
+  const planWithDays = await prisma.workoutPlan.findUnique({
+    where: { id: req.plan!.id },
+    include: { days: { orderBy: { dayIndex: 'asc' } } },
+  });
+  if (!planWithDays || dayIndex < 0 || dayIndex >= planWithDays.days.length) {
+    return res.status(400).json({ error: 'Invalid dayIndex' });
+  }
+  const day = planWithDays.days[dayIndex];
+  const dayExercises = day.exercises as PlanExerciseInput[];
+
+  // Resolve slugs BEFORE the create — capture skipped list
+  const slugs = dayExercises.map((e) => e.exerciseSlug);
+  const found = await prisma.exercise.findMany({
+    where: { slug: { in: slugs } },
+    select: { id: true, slug: true },
+  });
+  const slugToId = new Map(found.map((e) => [e.slug, e.id]));
+  const resolved = dayExercises
+    .map((pe) => ({ pe, exerciseId: slugToId.get(pe.exerciseSlug) }))
+    .filter((r): r is { pe: PlanExerciseInput; exerciseId: string } => Boolean(r.exerciseId));
+  const skipped = dayExercises
+    .filter((pe) => !slugToId.has(pe.exerciseSlug))
+    .map((pe) => pe.exerciseSlug);
+
+  // Single nested write — no awaits in loop, atomic snapshot
+  const workout = await prisma.workout.create({
+    data: {
+      userId: req.user!.id,
+      planId: planWithDays.id,
+      planDayIndex: dayIndex,
+      title: `${planWithDays.title} — Day ${dayIndex + 1}`,
+      exercises: {
+        create: resolved.map((r, idx) => ({
+          exerciseId: r.exerciseId,
+          order: idx,
+          targetSets: r.pe.sets,
+          targetReps: r.pe.reps,
+          targetRestSeconds: r.pe.restSeconds,
+          sets: {
+            create: Array.from({ length: r.pe.sets }, (_, i) => ({
+              order: i + 1,
+              reps: 0,
+              weight: 0,
+              completed: false,
+            })),
+          },
+        })),
+      },
+    },
+    include: {
+      exercises: {
+        include: { exercise: true, sets: { orderBy: { order: 'asc' } } },
+        orderBy: { order: 'asc' },
+      },
+    },
+  });
+
+  return res.status(201).json({ workout: toApiWorkout(workout), skipped });
 });
 
 // DELETE /api/plans/:id — cascade delete (plan days cascade from WorkoutPlan)
