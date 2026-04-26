@@ -48,31 +48,42 @@ export default function History() {
       )}
       {!loading && !error && items.length > 0 && (
         <ul className="space-y-3" data-testid="history-list">
-          {items.map((w) => (
-            <li key={w.id}>
-              <Link
-                to={`/history/${w.id}`}
-                className="block bg-slate-900 rounded-2xl p-4 hover:bg-slate-800 transition"
-                data-testid={`history-card-${w.id}`}
-              >
-                <div className="flex items-baseline justify-between mb-2">
-                  <p className="font-semibold text-base">{w.title || 'Workout'}</p>
-                  <p className="text-xs text-slate-400">{formatFriendlyDate(w.date)}</p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">
-                    {w.exerciseCount} {w.exerciseCount === 1 ? 'exercise' : 'exercises'}
-                  </span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">
-                    {w.totalSets} {w.totalSets === 1 ? 'set' : 'sets'}
-                  </span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-blue-900/50 text-blue-200">
-                    {Math.round(w.totalVolume)} kg
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
+          {items.map((w) => {
+            const inProgress = w.completedAt === null;
+            return (
+              <li key={w.id}>
+                <Link
+                  to={inProgress ? `/session/${w.id}` : `/history/${w.id}`}
+                  className="block bg-slate-900 rounded-2xl p-4 hover:bg-slate-800 transition"
+                  data-testid={`history-card-${w.id}`}
+                >
+                  <div className="flex items-baseline justify-between mb-2">
+                    <p className="font-semibold text-base">{w.title || 'Workout'}</p>
+                    <p className="text-xs text-slate-400">{formatFriendlyDate(w.date)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {inProgress && (
+                      <span
+                        className="text-xs px-2 py-0.5 rounded-full bg-emerald-700/80 text-emerald-100 font-medium"
+                        data-testid={`history-in-progress-${w.id}`}
+                      >
+                        In progress
+                      </span>
+                    )}
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">
+                      {w.exerciseCount} {w.exerciseCount === 1 ? 'exercise' : 'exercises'}
+                    </span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">
+                      {w.totalSets} {w.totalSets === 1 ? 'set' : 'sets'}
+                    </span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-900/50 text-blue-200">
+                      {Math.round(w.totalVolume)} kg
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </main>
