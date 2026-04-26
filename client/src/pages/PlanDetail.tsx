@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getPlan, activatePlan, deletePlan, type Plan } from '../api/plans';
+import { getPlan, activatePlan, deletePlan, getPlanProgress, startPlanDay, type Plan, type PlanProgress } from '../api/plans';
 
 export default function PlanDetail() {
   const { id } = useParams<{ id: string }>();
@@ -10,6 +10,8 @@ export default function PlanDetail() {
   const [error, setError] = useState<string | null>(null);
   const [activating, setActivating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [progress, setProgress] = useState<PlanProgress | null>(null);
+  const [startingDay, setStartingDay] = useState<number | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -17,7 +19,14 @@ export default function PlanDetail() {
     setLoading(true);
     setError(null);
     getPlan(id, ctrl.signal)
-      .then((data) => setPlan(data.plan))
+      .then((data) => {
+        setPlan(data.plan);
+        if (data.plan.isActive) {
+          getPlanProgress(id, ctrl.signal)
+            .then(setProgress)
+            .catch(() => { /* swallow — progress error should not block the page */ });
+        }
+      })
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
         setError(e instanceof Error ? e.message : 'Failed to load plan');
@@ -50,6 +59,19 @@ export default function PlanDetail() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete plan');
       setDeleting(false);
+    }
+  }
+
+  async function onStartDay(dayIndex: number) {
+    if (!plan) return;
+    setStartingDay(dayIndex);
+    setError(null);
+    try {
+      const { workout } = await startPlanDay(plan.id, dayIndex);
+      navigate(`/session/${workout.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to start day');
+      setStartingDay(null);
     }
   }
 
@@ -98,6 +120,35 @@ export default function PlanDetail() {
         )}
       </header>
 
+      {plan.isActive && progress && (
+        <div className="rounded-2xl bg-slate-900 p-3" data-testid="plan-progress">
+          <p className="text-xs text-slate-400 mb-1">
+            Week {progress.currentWeek} of {plan.durationWeeks} ·{' '}
+            Session {Math.min(progress.completedSessions, progress.totalSessions)} of {progress.totalSessions} ·{' '}
+            {progress.totalSessions === 0
+              ? '0%'
+              : `${Math.round((progress.completedSessions / progress.totalSessions) * 100)}%`}{' '}
+            complete
+          </p>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={progress.totalSessions}
+            aria-valuenow={Math.min(progress.completedSessions, progress.totalSessions)}
+            className="h-2 rounded-full bg-slate-800 overflow-hidden"
+          >
+            <div
+              className="h-full bg-emerald-500 transition-all"
+              style={{
+                width: progress.totalSessions === 0
+                  ? '0%'
+                  : `${Math.min(100, (progress.completedSessions / progress.totalSessions) * 100)}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {error && (
         <p className="text-red-400 text-sm" data-testid="plan-detail-error">
           {error}
@@ -131,6 +182,17 @@ export default function PlanDetail() {
                 </li>
               ))}
             </ul>
+            {plan.isActive && (
+              <button
+                type="button"
+                onClick={() => void onStartDay(day.dayIndex)}
+                disabled={startingDay !== null}
+                className="mt-3 w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 px-4 py-2.5 font-semibold text-white transition-colors"
+                data-testid={`plan-day-start-${day.dayIndex}`}
+              >
+                {startingDay === day.dayIndex ? 'Starting…' : `Start Day ${day.dayIndex + 1}`}
+              </button>
+            )}
           </div>
         ))}
       </section>
