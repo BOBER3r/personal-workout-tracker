@@ -18,14 +18,6 @@ type SeedExercise = {
 const exercises = (data as { __meta: unknown; exercises: SeedExercise[] }).exercises;
 
 async function main() {
-  await prisma.appMeta.upsert({
-    where: { key: 'seeded_at' },
-    update: { value: new Date().toISOString() },
-    create: { key: 'seeded_at', value: new Date().toISOString() },
-  });
-  // eslint-disable-next-line no-console
-  console.log('[seed] ok');
-
   let inserted = 0;
   let updated = 0;
   for (const ex of exercises) {
