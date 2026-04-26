@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/requireAuth';
 import { loadPlan } from '../middleware/loadPlan';
 import { createPlanSchema, startSessionSchema, type PlanExerciseInput } from '../schemas/plans';
 import { toApiWorkout } from '../lib/serializeWorkout';
+import { computeProgress } from '../services/planProgress';
 
 export const plansRouter = Router();
 
@@ -162,6 +163,31 @@ plansRouter.post('/:id/start', loadPlan, async (req: Request, res: Response) => 
   });
 
   return res.status(201).json({ workout: toApiWorkout(workout), skipped });
+});
+
+// GET /api/plans/:id/progress — completion cursor for the active plan
+plansRouter.get('/:id/progress', loadPlan, async (req: Request, res: Response) => {
+  const userId = req.user!.id;
+  const planId = req.plan!.id;
+
+  const [planWithDays, completedSessions] = await Promise.all([
+    prisma.workoutPlan.findUnique({
+      where: { id: planId },
+      include: { days: { select: { id: true } } },
+    }),
+    prisma.workout.count({
+      where: { userId, planId, completedAt: { not: null } },
+    }),
+  ]);
+
+  const planDayCount = planWithDays?.days.length ?? 0;
+  const result = computeProgress({
+    durationWeeks: req.plan!.durationWeeks,
+    planDayCount,
+    completedSessions,
+  });
+
+  return res.json(result);
 });
 
 // DELETE /api/plans/:id — cascade delete (plan days cascade from WorkoutPlan)
