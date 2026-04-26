@@ -10,6 +10,7 @@ import WorkoutDetail from './pages/WorkoutDetail';
 import AICoach from './pages/AICoach';
 import Plans from './pages/Plans';
 import PlanDetail from './pages/PlanDetail';
+import Session from './pages/Session';
 import NotFound from './pages/NotFound';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppShell } from './components/AppShell';
@@ -84,6 +85,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <PlanDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/session/:id"
+          element={
+            <ProtectedRoute>
+              <Session />
             </ProtectedRoute>
           }
         />
