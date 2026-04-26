@@ -1,3 +1,5 @@
+import type { Workout } from './workouts';
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 /**
@@ -81,4 +83,33 @@ export async function activatePlan(id: string): Promise<{ plan: Plan }> {
 
 export async function deletePlan(id: string): Promise<void> {
   return apiRequest(`/api/plans/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+// ─── Plan Progress types + helpers ────────────────────────────────────────────
+
+export type PlanProgress = {
+  completedSessions: number;
+  totalSessions: number;
+  currentDayIndex: number;
+  currentWeek: number;
+};
+
+export async function getPlanProgress(
+  id: string,
+  signal?: AbortSignal,
+): Promise<PlanProgress> {
+  return apiRequest(`/api/plans/${encodeURIComponent(id)}/progress`, { signal });
+}
+
+export async function startPlanDay(
+  id: string,
+  dayIndex: number,
+  signal?: AbortSignal,
+): Promise<{ workout: Workout; skipped: string[] }> {
+  return apiRequest(`/api/plans/${encodeURIComponent(id)}/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dayIndex }),
+    signal,
+  });
 }
