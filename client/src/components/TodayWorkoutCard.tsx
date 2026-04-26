@@ -1,9 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { type Plan } from '../api/plans';
-import { createWorkout } from '../api/workouts';
-import { getExercise } from '../api/exercises';
-import { addExercise } from '../api/workouts';
+import { type Plan, getPlanProgress, startPlanDay, type PlanProgress } from '../api/plans';
 
 type Props = {
   plan: Plan;
@@ -13,30 +10,45 @@ type Props = {
  * Renders the "Today's workout" card on the Dashboard when the user has an active plan.
  *
  * Day index computation:
- *   daysSince = Math.floor((now - activatedAt) / 86400000)
- *   dayIndex  = daysSince % planDayCount
+ *   Primary: uses progress.currentDayIndex when completedSessions > 0.
+ *   Fallback: date-modulo (existing behaviour) when completedSessions === 0.
+ *     daysSince = Math.floor((now - activatedAt) / 86400000)
+ *     dayIndex  = daysSince % planDayCount
  *
  * planDayCount is Math.max(1, plan.days.length) to avoid division by zero
  * (though the schema guarantees days.length >= 1).
  *
- * Tapping the card:
- *   1. POST /api/workouts → new workout
- *   2. For each exercise in the day's exercises, resolve slug → exerciseId via
- *      /api/exercises/:slug, then POST /api/workouts/:id/exercises
- *   3. navigate(`/workouts/${workout.id}`)
+ * Start button:
+ *   Calls POST /api/plans/:id/start with the resolved dayIndex → navigate(`/session/<id>`).
  */
 export function TodayWorkoutCard({ plan }: Props) {
   const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<PlanProgress | null>(null);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getPlanProgress(plan.id, ctrl.signal)
+      .then(setProgress)
+      .catch(() => { /* swallow — fall back to date-modulo */ });
+    return () => ctrl.abort();
+  }, [plan.id]);
 
   if (!plan.activatedAt || plan.days.length === 0) return null;
 
-  const now = Date.now();
-  const activatedAt = new Date(plan.activatedAt).getTime();
-  const daysSince = Math.floor((now - activatedAt) / 86_400_000);
   const planDayCount = Math.max(1, plan.days.length);
-  const todayDayIndex = daysSince % planDayCount;
+  let todayDayIndex: number;
+  if (progress && progress.completedSessions > 0) {
+    // Primary: completion cursor
+    todayDayIndex = progress.currentDayIndex;
+  } else {
+    // Fallback: existing date-modulo (for users who haven't recorded a completion yet)
+    const now = Date.now();
+    const activatedAt = new Date(plan.activatedAt).getTime();
+    const daysSince = Math.floor((now - activatedAt) / 86_400_000);
+    todayDayIndex = daysSince % planDayCount;
+  }
 
   // Sort by dayIndex ASC to ensure consistent ordering (API already orders them, but be defensive)
   const sortedDays = [...plan.days].sort((a, b) => a.dayIndex - b.dayIndex);
@@ -49,16 +61,8 @@ export function TodayWorkoutCard({ plan }: Props) {
     setStarting(true);
     setError(null);
     try {
-      const { workout } = await createWorkout({ title: `${plan.title} — Day ${todayDayIndex + 1}` });
-      for (const ex of todayDay.exercises) {
-        try {
-          const exercise = await getExercise(ex.exerciseSlug);
-          await addExercise(workout.id, exercise.id);
-        } catch {
-          // Skip exercises that can't be resolved — don't abort the whole flow
-        }
-      }
-      navigate(`/workouts/${workout.id}`);
+      const { workout } = await startPlanDay(plan.id, todayDayIndex);
+      navigate(`/session/${workout.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start workout');
       setStarting(false);
@@ -111,7 +115,7 @@ export function TodayWorkoutCard({ plan }: Props) {
         className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 px-4 py-3 font-semibold text-white transition-colors"
         data-testid="today-workout-start"
       >
-        {starting ? 'Starting…' : "Start today’s workout"}
+        {starting ? 'Starting…' : "Start today's workout"}
       </button>
     </div>
   );

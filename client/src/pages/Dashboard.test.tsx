@@ -63,6 +63,9 @@ describe('<Dashboard />', () => {
   it('shows TodayWorkoutCard when active plan exists', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.includes('/volume')) return jsonRes({ series: [] });
+      if (url.includes('/progress')) {
+        return jsonRes({ completedSessions: 0, totalSessions: 8, currentDayIndex: 0, currentWeek: 1 });
+      }
       if (url.includes('/api/plans')) {
         return jsonRes({
           plans: [
