@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getWorkout, updateSet, type Workout, type WorkoutExercise, type WorkoutSet } from '../api/workouts';
+import { getWorkout, updateSet, completeWorkout, type Workout, type WorkoutExercise, type WorkoutSet } from '../api/workouts';
 import { useToast } from '../components/Toaster';
 import { useWakeLock } from '../lib/useWakeLock';
 import { RestTimer } from '../components/RestTimer';
@@ -317,7 +317,15 @@ export default function Session() {
           </button>
         ) : (
           <button
-            onClick={() => navigate(`/history/${workout.id}`)}
+            onClick={async () => {
+              try {
+                await completeWorkout(workout.id);
+                navigate(`/history/${workout.id}`);
+              } catch {
+                toast.show('Failed to finish — please try again', 'error');
+                // Stay on the page — do NOT navigate.
+              }
+            }}
             className="flex-1 rounded-2xl bg-emerald-600 hover:bg-emerald-500 py-4 text-base font-semibold transition-colors"
             data-testid="session-finish"
           >

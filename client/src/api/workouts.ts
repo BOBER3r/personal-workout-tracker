@@ -127,6 +127,16 @@ export async function deleteWorkout(id: string, signal?: AbortSignal): Promise<v
   });
 }
 
+export async function completeWorkout(
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ workout: Workout }> {
+  return apiRequest(`/api/workouts/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    signal,
+  });
+}
+
 export async function addExercise(
   workoutId: string,
   exerciseId: string,

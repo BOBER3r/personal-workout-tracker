@@ -144,6 +144,15 @@ function stubFetchSequence(workoutOverride = MOCK_WORKOUT) {
     if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
       return { ok: true, status: 200, json: async () => ({ workout: workoutOverride }) } as Response;
     }
+    if (urlStr === '/api/workouts/w1/complete' && init?.method === 'POST') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          workout: { ...workoutOverride, completedAt: new Date().toISOString() },
+        }),
+      } as Response;
+    }
     if (init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       // Return a set echoing the patch body merged onto the first set of the first exercise
@@ -382,5 +391,68 @@ describe('<Session />', () => {
     await waitFor(() => expect(screen.getByTestId('toast-success')).toBeInTheDocument());
     // Only ONE toast even though both flags are true
     expect(screen.getAllByTestId('toast-success')).toHaveLength(1);
+  });
+
+  // ─── Sprint 5 new tests ────────────────────────────────────────────────────
+
+  it('Finish calls /complete then navigates to /history/:id', async () => {
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
+        return { ok: true, status: 200, json: async () => ({ workout: MOCK_WORKOUT }) } as Response;
+      }
+      if (urlStr === '/api/workouts/w1/complete' && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            workout: { ...MOCK_WORKOUT, completedAt: new Date().toISOString() },
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'unknown' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderRoute();
+    await waitFor(() => screen.getByTestId('session-next'));
+    fireEvent.click(screen.getByTestId('session-next'));
+    fireEvent.click(screen.getByTestId('session-next'));
+    expect(screen.getByTestId('session-finish')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-finish'));
+
+    await waitFor(() => expect(screen.getByTestId('history-page')).toBeInTheDocument());
+
+    // Verify /complete was POSTed
+    const completeCalls = fetchMock.mock.calls.filter(
+      (c) => String(c[0]).endsWith('/complete') && (c[1] as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(completeCalls.length).toBe(1);
+  });
+
+  it('shows error toast and stays on /session when /complete fails', async () => {
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
+        return { ok: true, status: 200, json: async () => ({ workout: MOCK_WORKOUT }) } as Response;
+      }
+      if (urlStr === '/api/workouts/w1/complete' && init?.method === 'POST') {
+        return { ok: false, status: 500, json: async () => ({ error: 'boom' }) } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'unknown' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderRoute();
+    await waitFor(() => screen.getByTestId('session-next'));
+    fireEvent.click(screen.getByTestId('session-next'));
+    fireEvent.click(screen.getByTestId('session-next'));
+    fireEvent.click(screen.getByTestId('session-finish'));
+
+    await waitFor(() => expect(screen.getByTestId('toast-error')).toBeInTheDocument());
+    expect(screen.getByTestId('toast-error')).toHaveTextContent('Failed to finish');
+    // Did NOT navigate
+    expect(screen.queryByTestId('history-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-page')).toBeInTheDocument();
   });
 });
