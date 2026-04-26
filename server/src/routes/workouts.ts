@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/requireAuth';
 import { loadWorkout } from '../middleware/loadWorkout';
 import { toApiSet, toApiWorkout } from '../lib/serializeWorkout';
 import { computeSetPRFlags, type SetWithContext } from '../services/prs';
+import { shouldDeactivatePlan } from '../services/planAutoComplete';
 import {
   createWorkoutSchema,
   updateWorkoutSchema,
@@ -177,6 +178,70 @@ workoutsRouter.patch('/:id', requireAuth, loadWorkout, async (req: Request, res:
 workoutsRouter.delete('/:id', requireAuth, loadWorkout, async (req: Request, res: Response) => {
   await prisma.workout.delete({ where: { id: req.workout!.id } });
   return res.status(204).send();
+});
+
+// POST /api/workouts/:id/complete — idempotently mark a workout completed,
+// and auto-deactivate the plan if this was the final session of the program.
+//
+// Note: We use the CALLBACK form of $transaction (not the array form used elsewhere
+// in this codebase) because we need to count AFTER the update commits. The array form
+// does not support reading intermediate results. This is the only handler in the codebase
+// that uses the callback form — see the briefing for the design rationale.
+workoutsRouter.post('/:id/complete', requireAuth, loadWorkout, async (req: Request, res: Response) => {
+  // Idempotency: if already completed, return the existing row WITHOUT mutating
+  // (and WITHOUT re-running plan deactivation — that branch was already taken).
+  if (req.workout!.completedAt) {
+    return res.json({ workout: req.workout });
+  }
+
+  const planId = req.workout!.planId;
+
+  // Fast path: no plan attached → just stamp completedAt, no transaction needed.
+  if (!planId) {
+    const updated = await prisma.workout.update({
+      where: { id: req.workout!.id },
+      data: { completedAt: new Date() },
+    });
+    return res.json({ workout: updated });
+  }
+
+  // Plan-attached path: do update + count + (conditional) plan deactivation atomically.
+  const userId = req.user!.id;
+  const updated = await prisma.$transaction(async (tx) => {
+    const w = await tx.workout.update({
+      where: { id: req.workout!.id },
+      data: { completedAt: new Date() },
+    });
+
+    // Count must happen AFTER the update so it sees the just-completed row.
+    const completedCount = await tx.workout.count({
+      where: { userId, planId, completedAt: { not: null } },
+    });
+
+    // Resolve plan + dayCount to compute totalSessions.
+    const plan = await tx.workoutPlan.findUnique({
+      where: { id: planId },
+      select: { durationWeeks: true, isActive: true, _count: { select: { days: true } } },
+    });
+
+    if (plan && plan.isActive) {
+      const { shouldDeactivate } = shouldDeactivatePlan({
+        durationWeeks: plan.durationWeeks,
+        planDayCount: plan._count.days,
+        completedSessions: completedCount,
+      });
+      if (shouldDeactivate) {
+        await tx.workoutPlan.update({
+          where: { id: planId },
+          data: { isActive: false },
+        });
+      }
+    }
+
+    return w;
+  });
+
+  return res.json({ workout: updated });
 });
 
 // ─── WorkoutExercise endpoints ────────────────────────────────────────────────
