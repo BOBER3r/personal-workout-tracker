@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getWorkout, updateSet, type Workout, type WorkoutExercise, type WorkoutSet } from '../api/workouts';
+import { useToast } from '../components/Toaster';
+import { useWakeLock } from '../lib/useWakeLock';
+import { RestTimer } from '../components/RestTimer';
 
 /**
  * Session page — /session/:id
@@ -9,15 +12,27 @@ import { getWorkout, updateSet, type Workout, type WorkoutExercise, type Workout
  * via GET /api/workouts/:id, then navigates exercises with local state only
  * (no refetch on Prev/Next). Set inputs blur-save via PATCH; Done button marks
  * a set completed via PATCH { completed: true }.
+ *
+ * Sprint 3 additions:
+ * - RestTimer overlay on Done (rAF-driven countdown)
+ * - Smart prefill: next empty set inherits the previous completed set's values
+ * - PR toast: fires once when PATCH returns isPRWeight or isPRReps
+ * - Wake Lock: keeps screen on during active session
+ * - Vibration on timer end / skip
  */
 export default function Session() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
+  const toast = useToast();
+  useWakeLock(); // no-op on browsers without the API
+
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [restOpen, setRestOpen] = useState(false);
+  const [restSeconds, setRestSeconds] = useState(60);
 
   // ─── Mount: load workout once ──────────────────────────────────────────────
 
@@ -73,6 +88,9 @@ export default function Session() {
 
   async function onSetCompleted(we: WorkoutExercise, set: WorkoutSet) {
     if (!workout) return;
+    // Guard: only open timer when transitioning false → true.
+    // The set passed here has completed === false (user just tapped Done).
+    if (set.completed) return;
     try {
       const data = await updateSet(workout.id, we.id, set.id, { completed: true });
       setWorkout((prev) => {
@@ -86,6 +104,15 @@ export default function Session() {
           ),
         };
       });
+
+      // Open rest timer after completing the set
+      setRestSeconds(we.targetRestSeconds ?? 60);
+      setRestOpen(true);
+
+      // PR toast — fire once even if both flags are true
+      if (data.set.isPRWeight || data.set.isPRReps) {
+        toast.show('New PR! 🏋️', 'success');
+      }
     } catch {
       // Silently ignore transient save errors
     }
@@ -144,6 +171,22 @@ export default function Session() {
 
   const raw = ex.instructions ?? '';
   const segs = raw.split(/(?<=[.])\s+|\n+/).filter((s) => s.trim().length > 2);
+
+  // ─── Smart prefill: find the source set for the next empty row ────────────
+  // Walk the current exercise's sets in order:
+  //   1. Find the most-recently-completed set (last set with completed === true).
+  //   2. Find the FIRST set that is both incomplete (completed === false) AND
+  //      has reps === 0 AND weight === 0.
+  //   3. Pass that completed set only to that first-empty set's row.
+
+  const lastCompletedSet = [...currentExercise.sets]
+    .filter((s) => s.completed)
+    .at(-1) ?? null;
+
+  // Index of the first incomplete empty set
+  const firstEmptyIdx = currentExercise.sets.findIndex(
+    (s) => !s.completed && s.reps === 0 && s.weight === 0,
+  );
 
   return (
     <main className="min-h-screen bg-slate-950 pb-32" data-testid="session-page">
@@ -241,6 +284,11 @@ export default function Session() {
               we={currentExercise}
               onBlur={onSetBlur}
               onDone={onSetCompleted}
+              prefillFromSet={
+                lastCompletedSet !== null && idx === firstEmptyIdx
+                  ? lastCompletedSet
+                  : null
+              }
             />
           ))}
         </section>
@@ -277,6 +325,21 @@ export default function Session() {
           </button>
         )}
       </div>
+
+      {/* Rest timer overlay — mounted after Done, dismissed by Skip or auto-complete */}
+      {restOpen && (
+        <RestTimer
+          seconds={restSeconds}
+          onSkip={() => {
+            setRestOpen(false);
+            navigator.vibrate?.([120, 60, 120]);
+          }}
+          onComplete={() => {
+            setRestOpen(false);
+            navigator.vibrate?.([120, 60, 120]);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -321,11 +384,54 @@ type SessionSetRowProps = {
   we: WorkoutExercise;
   onBlur: (we: WorkoutExercise, set: WorkoutSet, field: 'reps' | 'weight', raw: string) => Promise<void>;
   onDone: (we: WorkoutExercise, set: WorkoutSet) => Promise<void>;
+  prefillFromSet?: WorkoutSet | null;
 };
 
-function SessionSetRow({ index, set, we, onBlur, onDone }: SessionSetRowProps) {
+function SessionSetRow({ index, set, we, onBlur, onDone, prefillFromSet }: SessionSetRowProps) {
   const [reps, setReps] = useState(String(set.reps));
   const [weight, setWeight] = useState(String(set.weight));
+  // prefilled: true when we've written the previous set's values into our local state
+  // touched: true when the user has manually changed the input value
+  const [prefilled, setPrefilled] = useState(false);
+  const [touched, setTouched] = useState(false);
+
+  function handleRepsFocus() {
+    if (
+      prefillFromSet != null &&
+      set.reps === 0 &&
+      set.weight === 0 &&
+      !touched &&
+      !prefilled
+    ) {
+      setReps(String(prefillFromSet.reps));
+      setWeight(String(prefillFromSet.weight));
+      setPrefilled(true);
+    }
+  }
+
+  function handleWeightFocus() {
+    if (
+      prefillFromSet != null &&
+      set.reps === 0 &&
+      set.weight === 0 &&
+      !touched &&
+      !prefilled
+    ) {
+      setReps(String(prefillFromSet.reps));
+      setWeight(String(prefillFromSet.weight));
+      setPrefilled(true);
+    }
+  }
+
+  function handleRepsChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setReps(e.target.value);
+    setTouched(true);
+  }
+
+  function handleWeightChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setWeight(e.target.value);
+    setTouched(true);
+  }
 
   return (
     <div
@@ -339,7 +445,8 @@ function SessionSetRow({ index, set, we, onBlur, onDone }: SessionSetRowProps) {
         inputMode="numeric"
         min={0}
         value={reps}
-        onChange={(e) => setReps(e.target.value)}
+        onChange={handleRepsChange}
+        onFocus={handleRepsFocus}
         onBlur={() => void onBlur(we, set, 'reps', reps)}
         className={`min-h-12 w-20 rounded-lg bg-slate-800 px-3 text-base text-right ${set.completed ? 'line-through text-slate-500' : 'text-white'}`}
         aria-label={`Set ${index} reps`}
@@ -353,7 +460,8 @@ function SessionSetRow({ index, set, we, onBlur, onDone }: SessionSetRowProps) {
         min={0}
         step={0.5}
         value={weight}
-        onChange={(e) => setWeight(e.target.value)}
+        onChange={handleWeightChange}
+        onFocus={handleWeightFocus}
         onBlur={() => void onBlur(we, set, 'weight', weight)}
         className={`min-h-12 w-24 rounded-lg bg-slate-800 px-3 text-base text-right ${set.completed ? 'line-through text-slate-500' : 'text-white'}`}
         aria-label={`Set ${index} weight`}

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Workout } from '../api/workouts';
+import { ToasterProvider } from '../components/Toaster';
 
 // AuthContext mock — Session is wrapped in ProtectedRoute in production
 // but we render it directly here for unit testing.
@@ -123,13 +124,15 @@ afterEach(() => {
 
 function renderRoute(initial = '/session/w1') {
   return render(
-    <MemoryRouter initialEntries={[initial]}>
-      <Routes>
-        <Route path="/session/:id" element={<Session />} />
-        <Route path="/history/:id" element={<div data-testid="history-page" />} />
-        <Route path="/dashboard" element={<div data-testid="dashboard-page" />} />
-      </Routes>
-    </MemoryRouter>,
+    <ToasterProvider>
+      <MemoryRouter initialEntries={[initial]}>
+        <Routes>
+          <Route path="/session/:id" element={<Session />} />
+          <Route path="/history/:id" element={<div data-testid="history-page" />} />
+          <Route path="/dashboard" element={<div data-testid="dashboard-page" />} />
+        </Routes>
+      </MemoryRouter>
+    </ToasterProvider>,
   );
 }
 
@@ -241,5 +244,143 @@ describe('<Session />', () => {
       const lastBody = JSON.parse(String((patchCalls.at(-1)![1] as RequestInit).body)) as Record<string, unknown>;
       expect(lastBody).toEqual({ completed: true });
     });
+  });
+
+  // ─── Sprint 3 new tests ────────────────────────────────────────────────────
+
+  it('Done opens RestTimer overlay; Skip closes it', async () => {
+    stubFetchSequence();
+    renderRoute();
+    await waitFor(() => screen.getByTestId('session-set-done-s1'));
+
+    // Timer should NOT be visible before Done
+    expect(screen.queryByTestId('rest-timer')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('session-set-done-s1'));
+
+    // After Done, RestTimer overlay should appear
+    await waitFor(() => expect(screen.getByTestId('rest-timer')).toBeInTheDocument());
+
+    // Skip closes it
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rest-timer-skip'));
+    });
+
+    expect(screen.queryByTestId('rest-timer')).not.toBeInTheDocument();
+  });
+
+  it('PR toast fires when PATCH response has isPRWeight=true', async () => {
+    // Override fetch to return isPRWeight: true on PATCH
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
+        return { ok: true, status: 200, json: async () => ({ workout: MOCK_WORKOUT }) } as Response;
+      }
+      if (init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const baseSet = MOCK_WORKOUT.exercises[0].sets[0];
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ set: { ...baseSet, ...body, isPRWeight: true, isPRReps: false } }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'unknown' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderRoute();
+    await waitFor(() => screen.getByTestId('session-set-done-s1'));
+
+    fireEvent.click(screen.getByTestId('session-set-done-s1'));
+
+    // Wait for the toast to appear
+    await waitFor(() => expect(screen.getByTestId('toast-success')).toBeInTheDocument());
+    expect(screen.getByTestId('toast-success')).toHaveTextContent('New PR!');
+  });
+
+  it('smart prefill: focusing weight on next empty set after a completed set prefills with previous weight', async () => {
+    // Build a workout where s1 is already completed with reps=5, weight=100
+    const completedSet = { id: 's1', workoutExerciseId: 'we1', order: 1, reps: 5, weight: 100, rpe: null, completed: true };
+    const emptySet = { id: 's2', workoutExerciseId: 'we1', order: 2, reps: 0, weight: 0, rpe: null, completed: false };
+    const workoutWithCompleted: Workout = {
+      ...MOCK_WORKOUT,
+      exercises: [
+        {
+          ...EX1,
+          sets: [completedSet, emptySet, EX1.sets[2]],
+        },
+        EX2,
+        EX3,
+      ],
+    };
+
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
+        return { ok: true, status: 200, json: async () => ({ workout: workoutWithCompleted }) } as Response;
+      }
+      if (init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ set: { ...emptySet, ...body } }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'unknown' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderRoute();
+    await waitFor(() => screen.getByTestId(`session-set-weight-${emptySet.id}`));
+
+    const weightInput = screen.getByTestId(`session-set-weight-${emptySet.id}`) as HTMLInputElement;
+
+    // Initially shows 0
+    expect(weightInput.value).toBe('0');
+
+    // Focus the weight input — should prefill with completed set's weight
+    fireEvent.focus(weightInput);
+    expect(weightInput.value).toBe('100');
+
+    // Blur commits the prefilled value via PATCH
+    fireEvent.blur(weightInput);
+    await waitFor(() => {
+      const patchCalls = fetchMock.mock.calls.filter(
+        (c) => (c[1] as RequestInit | undefined)?.method === 'PATCH',
+      );
+      expect(patchCalls.length).toBeGreaterThan(0);
+      const body = JSON.parse(String((patchCalls.at(-1)![1] as RequestInit).body)) as Record<string, unknown>;
+      expect(body).toEqual({ weight: 100 });
+    });
+  });
+
+  it('single PR toast even when both isPRWeight and isPRReps are true', async () => {
+    const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr === '/api/workouts/w1' && (!init?.method || init.method === 'GET')) {
+        return { ok: true, status: 200, json: async () => ({ workout: MOCK_WORKOUT }) } as Response;
+      }
+      if (init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const baseSet = MOCK_WORKOUT.exercises[0].sets[0];
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ set: { ...baseSet, ...body, isPRWeight: true, isPRReps: true } }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({ error: 'unknown' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderRoute();
+    await waitFor(() => screen.getByTestId('session-set-done-s1'));
+    fireEvent.click(screen.getByTestId('session-set-done-s1'));
+
+    await waitFor(() => expect(screen.getByTestId('toast-success')).toBeInTheDocument());
+    // Only ONE toast even though both flags are true
+    expect(screen.getAllByTestId('toast-success')).toHaveLength(1);
   });
 });
