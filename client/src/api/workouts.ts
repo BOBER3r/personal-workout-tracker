@@ -9,6 +9,7 @@ export type WorkoutSet = {
   reps: number;
   weight: number;
   rpe: number | null;
+  completed: boolean;
   isPRWeight?: boolean;
   isPRReps?: boolean;
 };
@@ -18,6 +19,9 @@ export type WorkoutExercise = {
   workoutId: string;
   exerciseId: string;
   order: number;
+  targetSets: number | null;
+  targetReps: number | null;
+  targetRestSeconds: number | null;
   exercise: Exercise;
   sets: WorkoutSet[];
 };
@@ -28,6 +32,9 @@ export type Workout = {
   date: string;
   title: string | null;
   notes: string | null;
+  planId: string | null;
+  planDayIndex: number | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   exercises: WorkoutExercise[];
@@ -63,6 +70,7 @@ export type UpdateSetBody = {
   reps?: number;
   weight?: number;
   rpe?: number | null;
+  completed?: boolean;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

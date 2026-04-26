@@ -26,6 +26,7 @@ export const updateSetSchema = z.object({
   reps: z.number().int().min(0).optional(),
   weight: z.number().min(0).optional(),
   rpe: z.number().min(0).max(10).nullable().optional(),
+  completed: z.boolean().optional(),
 });
 
 export type CreateWorkoutBody = z.infer<typeof createWorkoutSchema>;
