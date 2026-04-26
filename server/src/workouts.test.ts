@@ -59,6 +59,9 @@ const WORKOUT_1 = {
   date: new Date('2026-04-25T10:00:00Z'),
   title: 'Morning session',
   notes: null,
+  planId: null,
+  planDayIndex: null,
+  completedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -81,6 +84,9 @@ const WE_1 = {
   workoutId: 'w1',
   exerciseId: 'e1',
   order: 1,
+  targetSets: null,
+  targetReps: null,
+  targetRestSeconds: null,
 };
 
 // Prisma Decimal mock: behaves like a number but needs Number() conversion
@@ -94,6 +100,7 @@ const SET_1 = {
   reps: 5,
   weight: 100,   // mock returns raw number (toApiSet handles real Decimal in production)
   rpe: 8,
+  completed: false,
 };
 
 const WORKOUT_WITH_EXERCISES = {
@@ -203,6 +210,16 @@ describe('GET /api/workouts/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body.workout.id).toBe('w1');
     expect(res.body.workout.exercises).toHaveLength(1);
+    // New session fields surface in response (additive — null for non-plan workouts)
+    expect(res.body.workout).toHaveProperty('planId', null);
+    expect(res.body.workout).toHaveProperty('planDayIndex', null);
+    expect(res.body.workout).toHaveProperty('completedAt', null);
+    const we = res.body.workout.exercises[0];
+    expect(we).toHaveProperty('targetSets', null);
+    expect(we).toHaveProperty('targetReps', null);
+    expect(we).toHaveProperty('targetRestSeconds', null);
+    const set = we.sets[0];
+    expect(set).toHaveProperty('completed', false);
   });
 
   it('flags isPRWeight / isPRReps on the first set ever logged', async () => {
