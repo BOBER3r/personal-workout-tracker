@@ -354,6 +354,8 @@ describe('PATCH /api/workouts/:id/exercises/:weId/sets/:setId', () => {
     prismaMock.workoutExercise.findUnique.mockResolvedValueOnce(WE_1);
     prismaMock.set.findUnique.mockResolvedValueOnce(SET_1);
     prismaMock.set.update.mockResolvedValueOnce({ ...SET_1, reps: 3 });
+    // PATCH handler now fetches set history to compute PR flags
+    prismaMock.set.findMany.mockResolvedValueOnce([]);
 
     const res = await request(app)
       .patch('/api/workouts/w1/exercises/we1/sets/s1')
@@ -362,6 +364,37 @@ describe('PATCH /api/workouts/:id/exercises/:weId/sets/:setId', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.set.reps).toBe(3);
+  });
+
+  it('flags isPRWeight / isPRReps on PATCH set update', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce(USER_1);
+    prismaMock.workout.findUnique.mockResolvedValueOnce(WORKOUT_1);
+    prismaMock.workoutExercise.findUnique.mockResolvedValueOnce(WE_1);
+    prismaMock.set.findUnique.mockResolvedValueOnce(SET_1);
+    prismaMock.set.update.mockResolvedValueOnce({ ...SET_1, weight: 200, reps: 5 });
+    // Single set in user history — first ever → both PR flags true
+    prismaMock.set.findMany.mockResolvedValueOnce([
+      {
+        id: 's1',
+        order: 1,
+        reps: 5,
+        weight: 200,
+        workoutExercise: {
+          exerciseId: 'e1',
+          order: 1,
+          workout: { id: 'w1', date: new Date('2026-04-25T10:00:00Z') },
+        },
+      },
+    ]);
+
+    const res = await request(app)
+      .patch('/api/workouts/w1/exercises/we1/sets/s1')
+      .set('Cookie', [signTestCookie('u1')])
+      .send({ weight: 200, reps: 5 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.set.isPRWeight).toBe(true);
+    expect(res.body.set.isPRReps).toBe(true);
   });
 });
 

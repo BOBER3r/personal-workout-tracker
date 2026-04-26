@@ -281,7 +281,41 @@ workoutsRouter.patch('/:id/exercises/:weId/sets/:setId', requireAuth, loadWorkou
     data: parsed.data,
   });
 
-  return res.json({ set: toApiSet(set) });
+  // Compute isPRWeight / isPRReps for the updated set — fetch user's full history
+  // for this exercise and run computeSetPRFlags (same pattern as GET /api/workouts/:id).
+  const allUserSets = await prisma.set.findMany({
+    where: {
+      workoutExercise: {
+        exerciseId: we.exerciseId,
+        workout: { userId: req.user!.id },
+      },
+    },
+    select: {
+      id: true,
+      order: true,
+      reps: true,
+      weight: true,
+      workoutExercise: {
+        select: {
+          exerciseId: true,
+          order: true,
+          workout: { select: { id: true, date: true } },
+        },
+      },
+    },
+    orderBy: [
+      { workoutExercise: { workout: { date: 'asc' } } },
+      { workoutExercise: { order: 'asc' } },
+      { order: 'asc' },
+    ],
+  });
+
+  const flagged = computeSetPRFlags(allUserSets as unknown as SetWithContext[]);
+  const flags = flagged.find((s) => s.id === setId);
+
+  return res.json({
+    set: toApiSet(set, flags ? { isPRWeight: flags.isPRWeight, isPRReps: flags.isPRReps } : undefined),
+  });
 });
 
 // DELETE /api/workouts/:id/exercises/:weId/sets/:setId
