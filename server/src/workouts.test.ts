@@ -376,6 +376,9 @@ describe('GET /api/workouts (list with summary)', () => {
         userId: 'u1',
         date: new Date('2026-04-26T10:00:00Z'),
         title: 'Push',
+        planId: 'plan-abc',
+        planDayIndex: 2,
+        completedAt: new Date('2026-04-26T11:00:00Z'),
         createdAt: new Date(),
         updatedAt: new Date(),
         exercises: [
@@ -388,6 +391,9 @@ describe('GET /api/workouts (list with summary)', () => {
         userId: 'u1',
         date: new Date('2026-04-25T10:00:00Z'),
         title: 'Legs',
+        planId: null,
+        planDayIndex: null,
+        completedAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
         exercises: [],
@@ -409,6 +415,10 @@ describe('GET /api/workouts (list with summary)', () => {
     expect(res.body.workouts[1].exerciseCount).toBe(0);
     expect(res.body.workouts[1].totalSets).toBe(0);
     expect(res.body.workouts[1].totalVolume).toBe(0);
+    // Session fields present on list items
+    expect(res.body.workouts[0]).toMatchObject({ planId: 'plan-abc', planDayIndex: 2 });
+    expect(res.body.workouts[0].completedAt).toBeTruthy();
+    expect(res.body.workouts[1]).toMatchObject({ planId: null, planDayIndex: null, completedAt: null });
     // Verify orderBy passed to prisma
     expect(prismaMock.workout.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
